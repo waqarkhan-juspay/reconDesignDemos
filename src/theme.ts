@@ -925,6 +925,50 @@ export const quietStatusTagTokens: ComponentTokenType = {
   ) as unknown as ComponentTokenType['TAGV2'],
 }
 
+type NoFillTagToken = {
+  border: { noFill: { neutral: unknown } }
+  text: { color: { noFill: { neutral: unknown } } }
+}
+
+/**
+ * Manual Reconciliation's empty pick slots — "Bank line", "Ledger entry" (ManualReconcile.tsx,
+ * Pick).
+ *
+ * They are placeholders for what you have not picked yet, so they should sit back. Blend draws
+ * a NO_FILL/NEUTRAL tag in gray[950], border and word both, which made the two empty slots the
+ * darkest thing in the bar. gray[500] for both — the body-text floor, so the words stay
+ * readable.
+ *
+ * Scoped by a nested ThemeProvider around the bar only, for the reason quietStatusTagTokens
+ * gives.
+ */
+export const pickSlotTagTokens: ComponentTokenType = {
+  ...componentTokens,
+  TAGV2: perBreakpoint(
+    TAGV2_TOKENS as unknown as Record<string, NoFillTagToken>,
+    (token) => ({
+      ...token,
+      border: {
+        ...token.border,
+        noFill: {
+          ...token.border.noFill,
+          neutral: `1px solid ${FOUNDATION_THEME.colors.gray[500]}`,
+        },
+      },
+      text: {
+        ...token.text,
+        color: {
+          ...token.text.color,
+          noFill: {
+            ...token.text.color.noFill,
+            neutral: FOUNDATION_THEME.colors.gray[500],
+          },
+        },
+      },
+    }),
+  ) as unknown as ComponentTokenType['TAGV2'],
+}
+
 type SelectTriggerToken = { trigger: { selectedValue: { color: unknown } } }
 
 /**

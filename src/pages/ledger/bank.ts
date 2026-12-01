@@ -1,5 +1,6 @@
-import { OPENING_BALANCE, type EntryDirection, type LedgerEntry } from './data'
+import { OPENING_BALANCE, type Currency, type EntryDirection, type LedgerEntry } from './data'
 import { ALL, summariseLedger } from './ledger'
+import { UNLINKED_PAIRS, settledDate } from './unlinked'
 
 /**
  * The bank's side of the Ledger page — the statement as the bank states it, and the
@@ -14,6 +15,8 @@ export type BankLine = {
   /** The bank's own reference, not ours. */
   id: string
   merchantId: string
+  /** The account this line is on. A statement is per account, and an account is per currency. */
+  currency: Currency
   /** ISO timestamp. */
   date: string
   /** The bank's wording, which is not our particulars — that is the point of two ledgers. */
@@ -41,17 +44,40 @@ export type BankLine = {
  *   which anyone posted;
  * - BNK-5515 is TXN-992012, but nothing links them: the bank's "IMPS DR VENDOR 88213" names
  *   neither our reference nor our particulars, so the pair is left for a person to make in
- *   Manual Reconciliation — same merchant, same figure, two days apart.
+ *   Manual Reconciliation — same merchant, same figure, two days apart;
+ * - and the backlog (unlinked.ts): thirteen more pairs like that one, plus a few lines the
+ *   bank has alone, so Manual Reconciliation has the twenty-odd rows a side it would have on
+ *   a real month-end.
  */
 export const BANK_LINES: BankLine[] = [
-  { id: 'BNK-5501', merchantId: 'MERCH-003', date: '2026-08-22T13:10:00Z', narration: 'RTGS CR PARTNER SETTLE Q3', amount: 22000, type: 'CREDIT', matchedEntryId: 'TXN-773821' },
-  { id: 'BNK-5509', merchantId: 'MERCH-001', date: '2026-09-15T08:00:00Z', narration: 'REFUND CUST A UPI', amount: 450, type: 'DEBIT', matchedEntryId: 'TXN-449302' },
-  { id: 'BNK-5517', merchantId: 'MERCH-001', date: '2026-09-28T10:30:00Z', narration: 'CHQ 004412 PRESENTED', amount: 1350, type: 'DEBIT' },
-  { id: 'BNK-5515', merchantId: 'MERCH-003', date: '2026-10-04T11:20:00Z', narration: 'IMPS DR VENDOR 88213', amount: 3500, type: 'DEBIT' },
-  { id: 'BNK-5514', merchantId: 'MERCH-001', date: '2026-10-05T16:45:00Z', narration: 'STRIPE PAYOUTS PREFUND', amount: 5000, type: 'CREDIT', matchedEntryId: 'TXN-556102' },
-  { id: 'BNK-5513', merchantId: 'MERCH-002', date: '2026-10-06T09:15:00Z', narration: 'AWS EMEA SARL CARD 4421', amount: 1218.5, type: 'DEBIT', matchedEntryId: 'TXN-293847' },
-  { id: 'BNK-5516', merchantId: 'MERCH-002', date: '2026-10-06T10:00:00Z', narration: 'ACCOUNT MAINTENANCE CHARGE', amount: 85, type: 'DEBIT' },
-  { id: 'BNK-5512', merchantId: 'MERCH-001', date: '2026-10-07T14:30:00Z', narration: 'NEFT CR INV001 ACME LTD', amount: 15000, type: 'CREDIT', matchedEntryId: 'TXN-847291' },
+  { currency: 'USD', id: 'BNK-5501', merchantId: 'MERCH-003', date: '2026-08-22T13:10:00Z', narration: 'RTGS CR PARTNER SETTLE Q3', amount: 22000, type: 'CREDIT', matchedEntryId: 'TXN-773821' },
+  { currency: 'USD', id: 'BNK-5509', merchantId: 'MERCH-001', date: '2026-09-15T08:00:00Z', narration: 'REFUND CUST A UPI', amount: 450, type: 'DEBIT', matchedEntryId: 'TXN-449302' },
+  { currency: 'USD', id: 'BNK-5517', merchantId: 'MERCH-001', date: '2026-09-28T10:30:00Z', narration: 'CHQ 004412 PRESENTED', amount: 1350, type: 'DEBIT' },
+  { currency: 'USD', id: 'BNK-5515', merchantId: 'MERCH-003', date: '2026-10-04T11:20:00Z', narration: 'IMPS DR VENDOR 88213', amount: 3500, type: 'DEBIT' },
+  { currency: 'USD', id: 'BNK-5514', merchantId: 'MERCH-001', date: '2026-10-05T16:45:00Z', narration: 'STRIPE PAYOUTS PREFUND', amount: 5000, type: 'CREDIT', matchedEntryId: 'TXN-556102' },
+  { currency: 'USD', id: 'BNK-5513', merchantId: 'MERCH-002', date: '2026-10-06T09:15:00Z', narration: 'AWS EMEA SARL CARD 4421', amount: 1218.5, type: 'DEBIT', matchedEntryId: 'TXN-293847' },
+  { currency: 'USD', id: 'BNK-5516', merchantId: 'MERCH-002', date: '2026-10-06T10:00:00Z', narration: 'ACCOUNT MAINTENANCE CHARGE', amount: 85, type: 'DEBIT' },
+  { currency: 'USD', id: 'BNK-5512', merchantId: 'MERCH-001', date: '2026-10-07T14:30:00Z', narration: 'NEFT CR INV001 ACME LTD', amount: 15000, type: 'CREDIT', matchedEntryId: 'TXN-847291' },
+
+  // The backlog's bank halves: the same money, in the bank's words, with nothing linking it.
+  ...UNLINKED_PAIRS.map(
+    (pair): BankLine => ({ currency: 'USD', id: pair.bankId, merchantId: pair.merchantId, date: settledDate(pair), narration: pair.narration, amount: pair.bankAmount ?? pair.amount, type: pair.type }),
+  ),
+
+  // Lines nobody posted: interest, and charges the bank takes on its own.
+  { currency: 'USD', id: 'BNK-5543', merchantId: 'MERCH-001', date: '2026-11-25T00:00:00Z', narration: 'INTEREST CREDIT Q4', amount: 42.15, type: 'CREDIT' },
+  { currency: 'USD', id: 'BNK-5529', merchantId: 'MERCH-003', date: '2026-11-08T11:00:00Z', narration: 'NEFT RETURN CHG', amount: 15, type: 'DEBIT' },
+  { currency: 'USD', id: 'BNK-5526', merchantId: 'MERCH-002', date: '2026-10-31T23:00:00Z', narration: 'CARD ANNUAL FEE', amount: 150, type: 'DEBIT' },
+
+  // The euro account: one clean match, one that disagrees, one the bank has alone — the
+  // same three outcomes as the dollar account, so every currency is worth switching to.
+  { currency: 'EUR', id: 'BNK-EU-9001', merchantId: 'MERCH-001', date: '2026-10-06T09:40:00Z', narration: 'ADYEN SETTLEMENT EU', amount: 9400, type: 'CREDIT', matchedEntryId: 'TXN-EU-4410' },
+  { currency: 'EUR', id: 'BNK-EU-9004', merchantId: 'MERCH-002', date: '2026-09-30T11:05:00Z', narration: 'SEPA DD FRANKFURT DC', amount: 2795, type: 'DEBIT', matchedEntryId: 'TXN-EU-4418' },
+  { currency: 'EUR', id: 'BNK-EU-9007', merchantId: 'MERCH-002', date: '2026-10-03T07:30:00Z', narration: 'SEPA SCHEME FEE Q4', amount: 45, type: 'DEBIT' },
+
+  // The sterling account.
+  { currency: 'GBP', id: 'BNK-GB-5101', merchantId: 'MERCH-003', date: '2026-10-05T10:15:00Z', narration: 'WORLDPAY SETTLEMENT', amount: 6300, type: 'CREDIT', matchedEntryId: 'TXN-GB-7701' },
+  { currency: 'GBP', id: 'BNK-GB-5106', merchantId: 'MERCH-001', date: '2026-09-25T09:00:00Z', narration: 'FASTER PAYMENT CHARGE', amount: 20, type: 'DEBIT' },
 ]
 
 export type MatchState = 'MATCHED' | 'AMOUNT_DIFFERS' | 'BANK_ONLY' | 'LEDGER_ONLY'
@@ -107,13 +133,20 @@ export function summariseBank(
   lines: BankLine[],
   entries: LedgerEntry[],
   merchant: string,
+  currency: Currency,
 ): BankSummary {
+  // Currency first and unconditionally: an account is in one currency, so a line in another
+  // is not a line on this statement at all. Doing it here rather than at each `inScope`
+  // keeps the rest of the walk reading as the arithmetic it is.
+  lines = lines.filter((line) => line.currency === currency)
+  entries = entries.filter((entry) => entry.currency === currency)
+
   const claimed = new Map(
     entries
       .filter((entry) => inScope(entry.merchantId, merchant))
       .map((entry) => [entry.id, entry] as const),
   )
-  const openingBalance = merchant === ALL ? OPENING_BALANCE : 0
+  const openingBalance = merchant === ALL ? OPENING_BALANCE[currency] : 0
   let closingBalance = openingBalance
   let credits = 0
   let debits = 0
@@ -187,12 +220,17 @@ export function buildComparison(
   entries: LedgerEntry[],
   lines: BankLine[],
   merchant: string,
+  currency: Currency,
 ): ComparisonSummary {
+  // As in summariseBank: the two sides are only comparable within one currency.
+  entries = entries.filter((entry) => entry.currency === currency)
+  lines = lines.filter((line) => line.currency === currency)
+
   const scopedEntries = entries.filter((entry) => inScope(entry.merchantId, merchant))
   const scopedLines = lines.filter((line) => inScope(line.merchantId, merchant))
   const byEntryId = new Map(scopedEntries.map((entry) => [entry.id, entry]))
-  const bank = summariseBank(lines, entries, merchant)
-  const ledger = summariseLedger(entries, merchant)
+  const bank = summariseBank(lines, entries, merchant, currency)
+  const ledger = summariseLedger(entries, merchant, currency)
 
   const rows: ComparisonRow[] = []
   const pairedEntryIds = new Set<string>()
@@ -280,6 +318,13 @@ export const pairLines = (lines: BankLine[], bankLineId: string, entryId: string
     }
     return line
   })
+
+/**
+ * Every comparison row that is not a clean match — an amount that differs, or a line only one
+ * side has. These are what a person has to look at, in the Mismatch view and in Manual
+ * Reconciliation alike.
+ */
+export const needsAPerson = (row: ComparisonRow) => row.match !== 'MATCHED'
 
 /** The signed figure a bank line or a ledger entry moves — money out is negative. */
 export const signedAmount = (item: { amount: number; type: EntryDirection }) =>

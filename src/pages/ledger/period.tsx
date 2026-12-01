@@ -36,10 +36,14 @@ const PRESETS = [
   DateRangePreset.LAST_12_MONTHS,
 ]
 
-/** "Oct 19 – Nov 17, 2026 · 30 days" — the house format, shared with PACB (dates.ts). */
+/**
+ * "Oct 19 – Nov 17, 2026" — PACB's house format (dates.ts) without its " · 30 days" tail.
+ * Beside a preset that already names the span, the count is the same thing said twice.
+ */
 const RANGE_FORMAT = {
   preset: DateFormatPreset.CUSTOM,
-  customFormat: ({ startDate, endDate }: DateRange) => formatRange(startDate, endDate),
+  customFormat: ({ startDate, endDate }: DateRange) =>
+    formatRange(startDate, endDate).replace(/ · .*$/, ''),
 }
 
 /**

@@ -4,19 +4,19 @@ import {
   TagV2Color,
   type ColumnDefinition,
 } from '@juspay/blend-design-system'
-import { ArrowRight } from 'lucide-react'
 import { PrimitiveText } from '../../primitives'
 import { StateTag } from './cells'
 import { MATCH_LABEL, type BankRow, type ComparisonRow, type MatchState } from './bank'
 import { formatCurrency, formatDate } from './ledger'
-import { CELL_META, CELL_TEXT, HUG } from './table'
+import type { Currency } from './data'
+import { CELL_TEXT, HUG } from './table'
 
 const { colors } = FOUNDATION_THEME
 
 /**
  * The columns for the two new ledgers. V2's own columns are left exactly where they are —
  * this file only adds what the Bank and the comparison need, and leans on the same CELL_TEXT
- * / CELL_META / HUG the reconciled table uses so all three read as one page.
+ * / HUG the reconciled table uses so all three read as one page.
  */
 
 /** Rows as DataTable types its data. */
@@ -26,6 +26,15 @@ const comparisonRow = (row: Row) => row as unknown as ComparisonRow
 
 const base = (field: string, header: string) =>
   ({ field, header, ...HUG, isSortable: false as const, type: ColumnType.REACT_ELEMENT }) as const
+
+/**
+ * The one column that takes the slack. The table is `table-layout: auto` at `width: 100%`,
+ * so without this the browser shares the leftover width out across every column and the
+ * short ones — Merchant, the money, Match — drift apart from their own headers. Asking for
+ * 100% here makes Narration absorb all of it instead, and the rest settle onto their
+ * content. Every other cell is `whitespace-nowrap`, which is what lets them.
+ */
+const FILL = { ...HUG, width: '100%' } as const
 
 /** A figure this row does not have. A dash, never a zero — zero is a number someone posted. */
 function Dash({ reason }: { reason: string }) {
@@ -41,53 +50,57 @@ function Dash({ reason }: { reason: string }) {
   )
 }
 
-function Money({
-  amount,
-  emphasis = false,
-}: {
-  amount: number
-  emphasis?: boolean
-}) {
+/** A signed figure, at the table's body-cell token — 500, gray-700 — like every other cell. */
+function Money({ amount, currency }: { amount: number; currency: Currency }) {
   const isCredit = amount >= 0
   return (
     <PrimitiveText
       {...CELL_TEXT}
-      color={emphasis ? colors.gray[700] : isCredit ? colors.green[600] : colors.gray[900]}
-      fontWeight={FOUNDATION_THEME.font.weight[600]}
+      color={colors.gray[700]}
     >
-      {`${isCredit ? '+' : '-'}${formatCurrency(Math.abs(amount))}`}
+      {`${isCredit ? '+' : '-'}${formatCurrency(Math.abs(amount), currency)}`}
     </PrimitiveText>
   )
 }
 
 /**
- * Plain text, not the tag the merchant used to be inside the date cell: a tag earns its
- * border by being an exception among plain rows, and a column where every row has one is
- * just a column of borders.
+ * A column that is only its value: TEXT, so DataTable draws it — plain text, truncated with a
+ * tooltip if it runs long, and Blend's own "-" when the row has none. Every fact gets its own
+ * column, one line per row, rather than two facts stacked in one cell.
  */
-function MerchantCell({ merchantId }: { merchantId: string }) {
-  return (
+export const textColumn = (field: string, header: string) =>
+  ({ ...base(field, header), type: ColumnType.TEXT }) as const
+
+const merchantColumn = textColumn('merchantId', 'Merchant')
+
+/**
+ * The date, in its own column. Still drawn here rather than as a DATE column: DataTable's
+ * date formatter has no unpadded day, so it can print "06 Oct, 2026" but not "6 Oct, 2026".
+ */
+export const dateColumn = {
+  ...base('date', 'Date'),
+  renderCell: (value: unknown) => (
     <div className="whitespace-nowrap">
       <PrimitiveText {...CELL_TEXT} color={colors.gray[700]}>
-        {merchantId}
+        {formatDate(String(value))}
       </PrimitiveText>
     </div>
-  )
-}
+  ),
+} as const
 
 const RIGHT = 'flex justify-end whitespace-nowrap'
 const NUMERIC = { fontVariantNumeric: 'tabular-nums' } as const
 
 /**
- * Matched is quiet and everything else carries the colour — the Recon Status column's rule,
- * applied to the same question asked of two ledgers instead of one, in the same tag.
+ * Matched in green, everything else in orange: the two ledgers agree, or they do not. Same
+ * tag on the Bank Ledger and on Bank v/s Reconciled, so the answer reads the same on both.
  */
 function MatchCell({ match, manual = false }: { match: MatchState; manual?: boolean }) {
   return (
     <div className="flex whitespace-nowrap">
       <StateTag
         text={manual ? 'Matched manually' : MATCH_LABEL[match]}
-        color={match === 'MATCHED' ? TagV2Color.NEUTRAL : TagV2Color.WARNING}
+        color={match === 'MATCHED' ? TagV2Color.SUCCESS : TagV2Color.WARNING}
       />
     </div>
   )
@@ -98,70 +111,26 @@ function MatchCell({ match, manual = false }: { match: MatchState; manual?: bool
  *
  * No status column: a statement only ever records what has already happened, so every line
  * has cleared. No actions either — nothing on this page can change what the bank says.
+ *
+ * A function of the active currency rather than a constant, because the cells print money
+ * and money without its currency is a number with a wrong symbol in front of it. The caller
+ * memoises on the currency, so the array is still built once per currency, not per render.
  */
-export const BANK_COLUMNS: ColumnDefinition<Row>[] = [
-  {
-    ...base('date', 'Bank Ref / Date'),
-    renderCell: (_value: unknown, raw: Row) => {
-      const row = bankRow(raw)
-      return (
-        <div className="flex flex-col gap-1 py-3 whitespace-nowrap">
-          <PrimitiveText {...CELL_TEXT} color={colors.gray[900]}>
-            {row.id}
-          </PrimitiveText>
-          <PrimitiveText {...CELL_META} color={colors.gray[500]}>
-            {formatDate(row.date)}
-          </PrimitiveText>
-        </div>
-      )
-    },
-  },
-  {
-    ...base('merchantId', 'Merchant'),
-    renderCell: (_value: unknown, raw: Row) => (
-      <MerchantCell merchantId={bankRow(raw).merchantId} />
-    ),
-  },
-  {
-    ...base('narration', 'Narration'),
-    renderCell: (_value: unknown, raw: Row) => {
-      const row = bankRow(raw)
-      return (
-        <div className="flex max-w-[420px] flex-col gap-1 py-3">
-          <PrimitiveText {...CELL_TEXT} color={colors.gray[900]}>
-            {row.narration}
-          </PrimitiveText>
-          {/* Where our entry is, when there is one. The bank's wording is rarely ours, so
-              the reference is the only reliable way across. A line with no entry leaves
-              the space empty — the Match column already says it is bank-only. */}
-          <div className="flex min-h-5 items-center gap-1.5">
-            {row.matchedEntryId && (
-              <>
-                <ArrowRight size={12} color={colors.gray[400]} aria-hidden />
-                <PrimitiveText
-                  {...CELL_META}
-                  color={row.match === 'MATCHED' ? colors.gray[500] : colors.orange[700]}
-                >
-                  {row.match !== 'MATCHED'
-                    ? `${row.matchedEntryId} — posted for a different figure`
-                    : row.manual
-                      ? `${row.matchedEntryId} — paired by hand`
-                      : row.matchedEntryId}
-                </PrimitiveText>
-              </>
-            )}
-          </div>
-        </div>
-      )
-    },
-  },
+export const bankColumns = (currency: Currency): ColumnDefinition<Row>[] => [
+  textColumn('id', 'Bank Ref'),
+  dateColumn,
+  merchantColumn,
+  { ...textColumn('narration', 'Narration'), ...FILL },
+  // Where our entry is, when there is one. The bank's wording is rarely ours, so the
+  // reference is the only reliable way across. A line with no entry shows Blend's "-".
+  textColumn('matchedEntryId', 'Ledger Ref'),
   {
     ...base('amount', 'Amount'),
     renderCell: (_value: unknown, raw: Row) => {
       const row = bankRow(raw)
       return (
         <div className={RIGHT} style={NUMERIC}>
-          <Money amount={row.type === 'CREDIT' ? row.amount : -row.amount} />
+          <Money amount={row.type === 'CREDIT' ? row.amount : -row.amount} currency={currency} />
         </div>
       )
     },
@@ -173,9 +142,8 @@ export const BANK_COLUMNS: ColumnDefinition<Row>[] = [
         <PrimitiveText
           {...CELL_TEXT}
           color={colors.gray[700]}
-          fontWeight={FOUNDATION_THEME.font.weight[600]}
         >
-          {formatCurrency(bankRow(raw).runningBalance)}
+          {formatCurrency(bankRow(raw).runningBalance, currency)}
         </PrimitiveText>
       </div>
     ),
@@ -196,53 +164,12 @@ export const BANK_COLUMNS: ColumnDefinition<Row>[] = [
  * other two overlaid: the question here is not what a line is, but whether the two records of
  * it agree.
  */
-export const COMPARISON_COLUMNS: ColumnDefinition<Row>[] = [
-  {
-    ...base('date', 'Refs / Date'),
-    renderCell: (_value: unknown, raw: Row) => {
-      const row = comparisonRow(raw)
-      return (
-        <div className="flex flex-col gap-1 py-3 whitespace-nowrap">
-          <PrimitiveText {...CELL_TEXT} color={colors.gray[900]}>
-            {[row.bankRef, row.ledgerRef].filter(Boolean).join('  ·  ')}
-          </PrimitiveText>
-          <PrimitiveText {...CELL_META} color={colors.gray[500]}>
-            {formatDate(row.date)}
-          </PrimitiveText>
-        </div>
-      )
-    },
-  },
-  {
-    ...base('merchantId', 'Merchant'),
-    renderCell: (_value: unknown, raw: Row) => (
-      <MerchantCell merchantId={comparisonRow(raw).merchantId} />
-    ),
-  },
-  {
-    ...base('particulars', 'Particulars'),
-    renderCell: (_value: unknown, raw: Row) => {
-      const row = comparisonRow(raw)
-      return (
-        <div className="flex max-w-[420px] flex-col gap-1 py-3">
-          <PrimitiveText {...CELL_TEXT} color={colors.gray[900]}>
-            {row.particulars}
-          </PrimitiveText>
-          <div className="flex min-h-5 items-center">
-            <PrimitiveText {...CELL_META} color={colors.gray[500]}>
-              {row.bankRef === null
-                ? 'Our wording — the bank has no record'
-                : row.ledgerRef === null
-                  ? 'The bank’s wording — nothing posted'
-                  : row.manual
-                    ? 'Paired by hand in Manual Reconciliation'
-                    : 'Matched by reference'}
-            </PrimitiveText>
-          </div>
-        </div>
-      )
-    },
-  },
+export const comparisonColumns = (currency: Currency): ColumnDefinition<Row>[] => [
+  textColumn('bankRef', 'Bank Ref'),
+  textColumn('ledgerRef', 'Ledger Ref'),
+  dateColumn,
+  merchantColumn,
+  { ...textColumn('particulars', 'Particulars'), ...FILL },
   {
     ...base('bankAmount', 'Bank Amount'),
     renderCell: (_value: unknown, raw: Row) => {
@@ -252,7 +179,7 @@ export const COMPARISON_COLUMNS: ColumnDefinition<Row>[] = [
           {row.bankAmount === null ? (
             <Dash reason="Not on the statement" />
           ) : (
-            <Money amount={row.bankAmount} />
+            <Money amount={row.bankAmount} currency={currency} />
           )}
         </div>
       )
@@ -267,7 +194,7 @@ export const COMPARISON_COLUMNS: ColumnDefinition<Row>[] = [
           {row.ledgerAmount === null ? (
             <Dash reason="Nothing posted" />
           ) : (
-            <Money amount={row.ledgerAmount} />
+            <Money amount={row.ledgerAmount} currency={currency} />
           )}
         </div>
       )
@@ -285,9 +212,8 @@ export const COMPARISON_COLUMNS: ColumnDefinition<Row>[] = [
             <PrimitiveText
               {...CELL_TEXT}
               color={colors.orange[700]}
-              fontWeight={FOUNDATION_THEME.font.weight[600]}
             >
-              {`${row.delta > 0 ? '+' : '-'}${formatCurrency(Math.abs(row.delta))}`}
+              {`${row.delta > 0 ? '+' : '-'}${formatCurrency(Math.abs(row.delta), currency)}`}
             </PrimitiveText>
           )}
         </div>
