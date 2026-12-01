@@ -24,6 +24,7 @@ import {
   type EntryKind,
   type EntryStatus,
 } from './data'
+import { currencySymbol } from './ledger'
 
 const DIRECTION_ITEMS = [
   {
@@ -41,7 +42,7 @@ const STATUS_ITEMS = [
   {
     items: [
       { value: 'COMPLETED', label: 'Completed' },
-      { value: 'IN_PROGRESS', label: 'In Progress (Pending)' },
+      { value: 'IN_PROGRESS', label: 'In Progress' },
     ],
   },
 ]
@@ -154,7 +155,7 @@ export function EntryModal({
             required
             placeholder="0.00"
             size={InputSizeV2.MD}
-            unit="$"
+            unit={currencySymbol(form.currency)}
             unitDirection={NumberInputV2Direction.LEFT}
             min={0}
             step={0.01}
@@ -197,7 +198,7 @@ export function EntryModal({
             type={AlertV2Type.WARNING}
             subType={AlertV2SubType.SUBTLE}
             slot={{ slot: <Info size={16} /> }}
-            description="As an in-progress debit, this amount comes off the Available Balance straight away, but does not touch the Ledger Balance until it is marked Completed."
+            description="Leaves Available Balance now and Ledger Balance once completed."
             // AlertV2 shows a ✕ by default, wired to nothing. This alert goes away when its
             // condition does, so there is nothing for a ✕ to do.
             closeButton={{ show: false }}

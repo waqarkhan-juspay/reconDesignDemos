@@ -221,7 +221,8 @@ function AppShell({ children }: { children?: ReactNode }) {
           ? 'AI Recon'
           : moduleRoute?.label
   const isLedgerV1Active = pathname === LEDGER_V1_PATH
-  const isLedgerV2Active = pathname === LEDGER_V2_PATH
+  // Manual Reconciliation is under it, and is still the Ledger.
+  const isLedgerV2Active = pathname.startsWith(LEDGER_V2_PATH)
   const navigationData = useMemo(
     () =>
       buildNavigationData({

@@ -29,9 +29,17 @@ import {
   TagWithNote,
 } from './cells'
 import { STATUS_LABEL, type EntryStatus } from './data'
-import { ALL, formatCurrency, formatDate, matchesQuery, summariseLedger } from './ledger'
+import { ALL, formatCurrency, matchesQuery, summariseLedger } from './ledger'
+import { dateColumn } from './bank-columns'
+import { DEFAULT_CURRENCY } from './data'
+
+/**
+ * V1 is the pre-review prototype, kept for comparison and off the nav, so it was never
+ * given the currency filter V2 has. It stays on the default currency — one place to change
+ * if it is ever brought forward.
+ */
+const money = (amount: number) => formatCurrency(amount, DEFAULT_CURRENCY)
 import {
-  CELL_META,
   CELL_TEXT,
   HUG,
   SLOT_ICON_SIZE,
@@ -58,8 +66,11 @@ const STATUS_FILTER_ITEMS = [
 ]
 
 const COLUMNS = [
-  { field: 'date', header: 'Date / Ref ID' },
-  { field: 'particulars', header: 'Particulars & Type' },
+  { field: 'date', header: 'Date' },
+  { field: 'id', header: 'Ref ID' },
+  { field: 'merchantId', header: 'Merchant' },
+  { field: 'particulars', header: 'Particulars' },
+  { field: 'entryType', header: 'Type' },
   { field: 'amount', header: 'Amount' },
   { field: 'runningBalance', header: 'Closing Balance' },
   { field: 'status', header: 'Status' },
@@ -84,7 +95,7 @@ function LedgerV1() {
   )
 
   const summary = useMemo(
-    () => summariseLedger(entries, merchantFilter),
+    () => summariseLedger(entries, merchantFilter, DEFAULT_CURRENCY),
     [entries, merchantFilter],
   )
 
@@ -104,35 +115,14 @@ function LedgerV1() {
       COLUMNS.map(({ field, header }) => {
         const base = { field, header, ...HUG, isSortable: false as const }
 
-        if (field === 'date') {
-          return {
-            ...base,
-            type: ColumnType.REACT_ELEMENT,
-            renderCell: (_value, raw) => {
-              const row = entryOf(raw)
-              return (
-                // Two lines, the same shape as the Particulars cell beside it — a 20px line,
-                // 4px, then a 20px row of reference and tag — so the two cells are the same
-                // height and their first lines sit on one baseline. With the merchant on a
-                // third line this cell was 16px taller, and DataTable centres every cell
-                // vertically, so the particulars sat 8px below the date.
-                <div className="flex flex-col gap-1 py-3 whitespace-nowrap">
-                  <PrimitiveText {...CELL_TEXT} color={colors.gray[900]}>
-                    {formatDate(row.date)}
-                  </PrimitiveText>
-                  <div className="flex items-center gap-2">
-                    <PrimitiveText {...CELL_META} color={colors.gray[500]}>
-                      {row.id}
-                    </PrimitiveText>
-                    <EntryTag text={row.merchantId} color={TagV2Color.NEUTRAL} />
-                  </div>
-                </div>
-              )
-            },
-          }
-        }
+        // One fact per column, one line per row — TEXT columns DataTable draws itself where
+        // the cell is only its value. V1 keeps its own vocabulary in Type: every row's
+        // direction and entry type as tags, then the exceptions.
+        if (field === 'id' || field === 'merchantId') return { ...base, type: ColumnType.TEXT }
+        if (field === 'particulars') return { ...base, type: ColumnType.TEXT, width: '100%' }
+        if (field === 'date') return { ...dateColumn, isSortable: false as const }
 
-        if (field === 'particulars') {
+        if (field === 'entryType') {
           return {
             ...base,
             type: ColumnType.REACT_ELEMENT,
@@ -140,46 +130,33 @@ function LedgerV1() {
               const row = entryOf(raw)
               const isCredit = row.type === 'CREDIT'
               return (
-                <div className="flex max-w-[420px] flex-col gap-1 py-3">
-                  <PrimitiveText {...CELL_TEXT} color={colors.gray[900]}>
-                    {row.particulars}
-                  </PrimitiveText>
-                  {/* A wrapping row rather than TagGroupV2: the group is `flex-wrap: nowrap`
-                      with no prop to change it (Primitives/Group/Group.tsx), and five tags in
-                      a 420px column have to be able to wrap. 8 between tags, the gap
-                      TagGroupV2 is given on Alerts; 4 between lines when they wrap. */}
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <EntryTag
-                      text={isCredit ? 'Credit' : 'Debit'}
-                      color={isCredit ? TagV2Color.SUCCESS : TagV2Color.ERROR}
-                    />
-                    <EntryTag text={row.entryType} color={TagV2Color.NEUTRAL} />
-                    {row.holdAmount > 0 && (
-                      <TagWithNote note={row.holdReason || 'On hold'}>
-                        <EntryTag
-                          text={`Held ${formatCurrency(row.holdAmount)}`}
-                          color={TagV2Color.PURPLE}
-                          Icon={Lock}
-                        />
-                      </TagWithNote>
-                    )}
-                    {row.reversedByEntryId && (
-                      <TagWithNote note={`Reversed by ${row.reversedByEntryId}`}>
-                        <EntryTag
-                          text="Reversed"
-                          color={TagV2Color.NEUTRAL}
-                          Icon={ArrowLeftRight}
-                        />
-                      </TagWithNote>
-                    )}
-                    {row.originalEntryId && (
+                <div className="flex items-center gap-2 whitespace-nowrap">
+                  <EntryTag
+                    text={isCredit ? 'Credit' : 'Debit'}
+                    color={isCredit ? TagV2Color.SUCCESS : TagV2Color.ERROR}
+                  />
+                  <EntryTag text={row.entryType} color={TagV2Color.NEUTRAL} />
+                  {row.holdAmount > 0 && (
+                    <TagWithNote note={row.holdReason || 'On hold'}>
                       <EntryTag
-                        text={`Links to ${row.originalEntryId}`}
-                        color={TagV2Color.PRIMARY}
-                        Icon={Link}
+                        text={`Held ${money(row.holdAmount)}`}
+                        color={TagV2Color.PURPLE}
+                        Icon={Lock}
                       />
-                    )}
-                  </div>
+                    </TagWithNote>
+                  )}
+                  {row.reversedByEntryId && (
+                    <TagWithNote note={`Reversed by ${row.reversedByEntryId}`}>
+                      <EntryTag text="Reversed" color={TagV2Color.NEUTRAL} Icon={ArrowLeftRight} />
+                    </TagWithNote>
+                  )}
+                  {row.originalEntryId && (
+                    <EntryTag
+                      text={`Links to ${row.originalEntryId}`}
+                      color={TagV2Color.PRIMARY}
+                      Icon={Link}
+                    />
+                  )}
                 </div>
               )
             },
@@ -203,18 +180,11 @@ function LedgerV1() {
                 >
                   <PrimitiveText
                     {...CELL_TEXT}
-                    color={
-                      isAmount
-                        ? isCredit
-                          ? colors.green[600]
-                          : colors.gray[900]
-                        : colors.gray[700]
-                    }
-                    fontWeight={FOUNDATION_THEME.font.weight[600]}
+                    color={isAmount && isCredit ? colors.green[600] : colors.gray[700]}
                   >
                     {isAmount
-                      ? `${isCredit ? '+' : '-'}${formatCurrency(row.amount)}`
-                      : formatCurrency(row.runningBalance)}
+                      ? `${isCredit ? '+' : '-'}${money(row.amount)}`
+                      : money(row.runningBalance)}
                   </PrimitiveText>
                 </div>
               )
@@ -266,26 +236,26 @@ function LedgerV1() {
     {
       title: 'Opening Balance',
       icon: <Landmark size={STAT_ICON_SIZE} color={colors.gray[600]} />,
-      value: formatCurrency(summary.openingBalance),
+      value: money(summary.openingBalance),
       subtitle: scope ? 'Zeroed for merchant view' : 'Platform start',
     },
     {
       title: 'Available Balance',
       icon: <Wallet size={STAT_ICON_SIZE} color={colors.green[600]} />,
-      value: formatCurrency(summary.availableBalance),
+      value: money(summary.availableBalance),
       subtitle: scope ? `For ${scope}` : 'Platform wide',
       helpIconText: 'Closing balance, less funds on hold and debits still in progress.',
     },
     {
       title: 'Funds on Hold',
       icon: <Lock size={STAT_ICON_SIZE} color={colors.orange[600]} />,
-      value: formatCurrency(summary.totalHeld),
+      value: money(summary.totalHeld),
       subtitle: `Locked for ${scope ?? 'all accounts'}`,
     },
     {
       title: 'Closing Balance',
       icon: <BookCheck size={STAT_ICON_SIZE} color={colors.primary[600]} />,
-      value: formatCurrency(summary.ledgerBalance),
+      value: money(summary.ledgerBalance),
       subtitle: `Total settled for ${scope ?? 'platform'}`,
     },
   ]
@@ -298,7 +268,7 @@ function LedgerV1() {
       style={{ paddingTop: spacing.aboveTitle, paddingBottom: spacing.belowTable }}
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <LedgerTitle gap={spacing.titleToIntro} />
+        <LedgerTitle />
         <div className="flex shrink-0 items-center gap-3">
           <HeaderActions rows={matchingRows} onNewEntry={actions.openNewEntry} />
         </div>

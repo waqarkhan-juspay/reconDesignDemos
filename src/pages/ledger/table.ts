@@ -1,5 +1,4 @@
 import { FOUNDATION_THEME, TagV2Color } from '@juspay/blend-design-system'
-import { CircleCheck, CircleX, LoaderCircle, type LucideIcon } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { font } from '../../primitives'
 import { TAGV2_TOKENS } from '../../tokens/TagV2'
@@ -26,10 +25,18 @@ export const ACTION_ICON_SIZE = 16
  */
 export const tagTextColor = (color: TagV2Color) => TAGV2_TOKENS.lg.text.color.subtle[color]
 
-export const STATUS_TAG: Record<EntryStatus, { color: TagV2Color; Icon: LucideIcon }> = {
-  COMPLETED: { color: TagV2Color.SUCCESS, Icon: CircleCheck },
-  IN_PROGRESS: { color: TagV2Color.WARNING, Icon: LoaderCircle },
-  FAILED: { color: TagV2Color.ERROR, Icon: CircleX },
+/**
+ * A status is a word and, where it matters, a colour — no glyph.
+ *
+ * The word already says it, and at 12px a tick, a spinner and a cross are three small rings
+ * that read as one texture down the column rather than as three meanings. Completed is green,
+ * the same as Reconciled and Matched: every "this one is done" state in the ledger reads as
+ * one colour, and amber and red are left for what still needs a person.
+ */
+export const STATUS_TAG: Record<EntryStatus, TagV2Color> = {
+  COMPLETED: TagV2Color.SUCCESS,
+  IN_PROGRESS: TagV2Color.WARNING,
+  FAILED: TagV2Color.ERROR,
 }
 
 /** Let content decide each column's width, as on the Configurator and Alerts tables. */
@@ -53,6 +60,12 @@ export const SPACING_DIALS = {
   introToCards: dial(24),
   cardsToToolbar: dial(24),
   toolbarToTable: dial(8),
+  /**
+   * Manual Reconciliation's split view, toolbar → pair bar → the two lists. 16, between the
+   * table's 8 and the page's 24: still one block under the toolbar, but three stacked parts
+   * — a bar and two bordered panes — need more air than a table's header line does.
+   */
+  toolbarToSplit: dial(16),
   belowTable: dial(24),
 }
 
@@ -73,8 +86,11 @@ export const merchantItemsFor = (merchants: string[]) => [
  *
  * `toFirstPage` is for the filters: a narrower set sends you back to page one, because page 2
  * of a set of three is an empty table.
+ *
+ * Generic over the row, because the page now pages three different ones — ledger entries,
+ * bank lines and comparison pairs — and the paging is the same arithmetic for all three.
  */
-export function usePagedRows(rows: TableRow[]) {
+export function usePagedRows<T extends Record<string, unknown>>(rows: T[]) {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
 
