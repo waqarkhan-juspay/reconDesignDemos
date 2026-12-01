@@ -2,23 +2,39 @@ import {
   ButtonV2,
   ButtonV2Size,
   ButtonV2Type,
+  CardV2,
+  CardV2Padding,
+  CardV2Variant,
   FOUNDATION_THEME,
+  TagV2,
   TagV2Color,
+  TagV2Size,
+  TagV2SubType,
+  TagV2Type,
+  ThemeProvider,
 } from '@juspay/blend-design-system'
-import { ArrowLeftRight, BookCheck, Check, Landmark, type LucideIcon } from 'lucide-react'
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { BookCheck, Check, Landmark, type LucideIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PrimitiveText } from '../../primitives'
+import { pickSlotTagTokens } from '../../theme'
 import { signedAmount, type BankLine, type ComparisonRow } from './bank'
 import { EntryTag } from './cells'
-import type { LedgerEntry } from './data'
+import type { Currency, LedgerEntry } from './data'
 import { formatCurrency, formatDate } from './ledger'
 import { CELL_META, CELL_TEXT, SLOT_ICON_SIZE } from './table'
 
 const { colors } = FOUNDATION_THEME
 
 /** A figure with its direction: money in is +, money out is −. */
-const signedMoney = (amount: number) =>
-  `${amount >= 0 ? '+' : '−'}${formatCurrency(Math.abs(amount))}`
+const signedMoney = (amount: number, currency: Currency) =>
+  `${amount >= 0 ? '+' : '−'}${formatCurrency(Math.abs(amount), currency)}`
+
+/**
+ * How tall a pane grows before its list scrolls: about eight rows. Enough to compare a run
+ * of candidates, and short enough that the pair bar above stays on screen while you scroll —
+ * at month-end each side has dozens of rows, and the page should not grow with them.
+ */
+const PANE_MAX_HEIGHT = '540px'
 
 /**
  * One side of a pair, as either list draws it. The bank line and the ledger entry carry
@@ -28,6 +44,8 @@ const signedMoney = (amount: number) =>
 type Candidate = {
   id: string
   merchantId: string
+  /** Carried from the side it came from, so a figure is never printed without its symbol. */
+  currency: Currency
   date: string
   text: string
   /** Signed. */
@@ -70,6 +88,7 @@ export function ManualReconcile({
         {
           id: line.id,
           merchantId: line.merchantId,
+          currency: line.currency,
           date: line.date,
           text: line.narration,
           amount: signedAmount(line),
@@ -84,14 +103,15 @@ export function ManualReconcile({
       // statement to be paired with — the Reconciled Ledger's rule, for the same reason.
       const disabledReason =
         entry.status === 'IN_PROGRESS'
-          ? 'In progress — nothing to pair with until it clears'
+          ? 'In progress'
           : entry.status === 'FAILED'
-            ? 'Failed — it will never reach the statement'
+            ? 'Failed'
             : undefined
       return [
         {
           id: entry.id,
           merchantId: entry.merchantId,
+          currency: entry.currency,
           date: entry.date,
           text: entry.particulars,
           amount: signedAmount(entry),
@@ -112,6 +132,12 @@ export function ManualReconcile({
   )
 
   const verdict = judge(bank, entry)
+
+  // Once one side is picked, the rows on the other side that could be its pair — same
+  // merchant, same figure — go to the top of their list. With twenty rows a side, the
+  // likely pair is otherwise somewhere below the fold.
+  const bankRows = likelyFirst(bankSide, entry)
+  const ledgerRows = likelyFirst(ledgerSide, bank)
 
   const reconcile = () => {
     if (!bank || !entry || verdict.blocked) return
@@ -138,14 +164,14 @@ export function ManualReconcile({
           title="Bank Ledger"
           Icon={Landmark}
           count={bankSide.length}
-          empty="Every line on the statement is in the ledger."
+          scrollKey={entry?.id}
         >
-          {bankSide.map((candidate) => (
+          {bankRows.map((candidate) => (
             <Option
               key={candidate.id}
               candidate={candidate}
               selected={candidate.id === bank?.id}
-              sameAmountAs={entry}
+              sameAmount={isSameAmount(candidate, entry)}
               onToggle={() => setBankId(candidate.id === bank?.id ? null : candidate.id)}
             />
           ))}
@@ -155,14 +181,14 @@ export function ManualReconcile({
           title="Reconciled Ledger"
           Icon={BookCheck}
           count={ledgerSide.length}
-          empty="Every entry is on the statement."
+          scrollKey={bank?.id}
         >
-          {ledgerSide.map((candidate) => (
+          {ledgerRows.map((candidate) => (
             <Option
               key={candidate.id}
               candidate={candidate}
               selected={candidate.id === entry?.id}
-              sameAmountAs={bank}
+              sameAmount={isSameAmount(candidate, bank)}
               onToggle={() => setEntryId(candidate.id === entry?.id ? null : candidate.id)}
             />
           ))}
@@ -172,7 +198,23 @@ export function ManualReconcile({
   )
 }
 
-type Verdict = { message: string; tone: 'quiet' | 'good' | 'warn' | 'bad'; blocked: boolean }
+/** Whether `candidate` has the other side's pick's merchant and figure — a likely pair. */
+const isSameAmount = (candidate: Candidate, other?: Candidate) =>
+  !candidate.disabledReason &&
+  other !== undefined &&
+  other.merchantId === candidate.merchantId &&
+  Math.round((other.amount - candidate.amount) * 100) === 0
+
+/** The list with its likely pairs for `other` first, and otherwise in the order it came. */
+const likelyFirst = (list: Candidate[], other?: Candidate) =>
+  other
+    ? [...list].sort(
+        (a, b) => Number(isSameAmount(b, other)) - Number(isSameAmount(a, other)),
+      )
+    : list
+
+/** `message` is empty while the picks are still being made: the empty slots say that. */
+type Verdict = { message: string; tone: 'warn' | 'bad'; blocked: boolean }
 
 /**
  * Whether the two picks can be a pair, and what reconciling them would mean.
@@ -183,48 +225,25 @@ type Verdict = { message: string; tone: 'quiet' | 'good' | 'warn' | 'bad'; block
  * off), and the bar says so before they press the button rather than after.
  */
 function judge(bank?: Candidate, entry?: Candidate): Verdict {
-  if (!bank && !entry) {
-    return {
-      message: 'Pick a bank line on the left and the ledger entry it is the record of.',
-      tone: 'quiet',
-      blocked: true,
-    }
-  }
-  if (!bank) return { message: 'Now pick the bank line it pairs with.', tone: 'quiet', blocked: true }
-  if (!entry) {
-    return { message: 'Now pick the ledger entry it pairs with.', tone: 'quiet', blocked: true }
-  }
+  if (!bank || !entry) return { message: '', tone: 'warn', blocked: true }
   if (bank.merchantId !== entry.merchantId) {
-    return {
-      message: `${bank.id} is ${bank.merchantId}’s and ${entry.id} is ${entry.merchantId}’s — a pair has to be one merchant’s.`,
-      tone: 'bad',
-      blocked: true,
-    }
+    return { message: 'Different merchants', tone: 'bad', blocked: true }
   }
   if (Math.sign(bank.amount) !== Math.sign(entry.amount)) {
-    return {
-      message: 'One is money in and the other money out — they cannot be the same payment.',
-      tone: 'bad',
-      blocked: true,
-    }
+    return { message: 'Money in against money out', tone: 'bad', blocked: true }
   }
   const delta = Math.round((bank.amount - entry.amount) * 100) / 100
-  if (delta === 0) return { message: 'Same figure on both sides.', tone: 'good', blocked: false }
+  if (delta === 0) return { message: '', tone: 'warn', blocked: false }
   return {
-    message: `The bank shows ${formatCurrency(Math.abs(delta))} ${
+    message: `Bank shows ${formatCurrency(Math.abs(delta), bank.currency)} ${
       Math.abs(bank.amount) > Math.abs(entry.amount) ? 'more' : 'less'
-    }. Reconciling accepts the difference.`,
+    }`,
     tone: 'warn',
     blocked: false,
   }
 }
 
-const TONE_COLOR = {
-  quiet: colors.gray[500],
-  good: colors.green[700],
-  warn: colors.orange[700],
-  bad: colors.red[600],
-} as const
+const TONE_COLOR = { warn: colors.orange[700], bad: colors.red[600] } as const
 
 /**
  * The pair as it stands, and the one button. Above the lists rather than under them, so the
@@ -244,150 +263,174 @@ function PairBar({
   onReconcile: () => void
 }) {
   return (
-    <div
-      className="flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3"
-      style={{ background: colors.gray[50], border: `1px solid ${colors.gray[200]}` }}
-    >
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <Pick candidate={bank} placeholder="Bank line" />
-          <ArrowLeftRight size={SLOT_ICON_SIZE} color={colors.gray[400]} aria-hidden />
-          <Pick candidate={entry} placeholder="Ledger entry" />
+    <CardV2 variant={CardV2Variant.OUTLINED} padding={CardV2Padding.COMPACT}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <ThemeProvider componentTokens={pickSlotTagTokens}>
+            <Pick candidate={bank} placeholder="Bank line" />
+            <Pick candidate={entry} placeholder="Ledger entry" />
+          </ThemeProvider>
+          {/* Announced, because it is what changes as the picks do and the button's state
+              alone does not say why it is off. */}
+          <div aria-live="polite" className="pl-1">
+            {verdict.message && (
+              <PrimitiveText {...CELL_META} color={TONE_COLOR[verdict.tone]}>
+                {verdict.message}
+              </PrimitiveText>
+            )}
+          </div>
         </div>
-        {/* Announced, because it is what changes as the picks do and the button's state
-            alone does not say why it is off. */}
-        <div aria-live="polite">
-          <PrimitiveText {...CELL_META} color={TONE_COLOR[verdict.tone]}>
-            {verdict.message}
-          </PrimitiveText>
-        </div>
-      </div>
-      <div className="flex items-center gap-2">
-        {(bank || entry) && (
+        <div className="flex items-center gap-2">
+          {(bank || entry) && (
+            <ButtonV2
+              buttonType={ButtonV2Type.SECONDARY}
+              size={ButtonV2Size.SMALL}
+              text="Clear"
+              onClick={onClear}
+            />
+          )}
           <ButtonV2
-            buttonType={ButtonV2Type.SECONDARY}
+            buttonType={ButtonV2Type.PRIMARY}
             size={ButtonV2Size.SMALL}
-            text="Clear"
-            onClick={onClear}
+            text="Mark reconciled"
+            leftSlot={{ slot: <Check size={14} /> }}
+            disabled={verdict.blocked}
+            onClick={onReconcile}
           />
-        )}
-        <ButtonV2
-          buttonType={ButtonV2Type.PRIMARY}
-          size={ButtonV2Size.SMALL}
-          text="Mark reconciled"
-          leftSlot={{ slot: <Check size={14} /> }}
-          disabled={verdict.blocked}
-          onClick={onReconcile}
-        />
+        </div>
       </div>
-    </div>
+    </CardV2>
   )
 }
 
-/** One half of the pair in the bar: the reference and its figure, or a dashed placeholder. */
+/** One half of the pair in the bar: the reference and its figure, or the slot it will fill. */
 function Pick({ candidate, placeholder }: { candidate?: Candidate; placeholder: string }) {
-  if (!candidate) {
-    return (
-      <span
-        className="rounded-lg px-2.5 py-1"
-        style={{ border: `1px dashed ${colors.gray[300]}` }}
-      >
-        <PrimitiveText {...CELL_META} color={colors.gray[400]}>
-          {placeholder}
-        </PrimitiveText>
-      </span>
-    )
-  }
   return (
-    <span
-      className="flex items-center gap-2 rounded-lg px-2.5 py-1"
-      style={{ background: colors.gray[0], border: `1px solid ${colors.gray[200]}` }}
-    >
-      <PrimitiveText {...CELL_META} color={colors.gray[900]} fontWeight={FOUNDATION_THEME.font.weight[600]}>
-        {candidate.id}
-      </PrimitiveText>
-      <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-        <PrimitiveText {...CELL_META} color={colors.gray[600]}>
-          {signedMoney(candidate.amount)}
-        </PrimitiveText>
-      </span>
-    </span>
+    <TagV2
+      text={
+        candidate
+          ? `${candidate.id}  ${signedMoney(candidate.amount, candidate.currency)}`
+          : placeholder
+      }
+      color={candidate ? TagV2Color.PRIMARY : TagV2Color.NEUTRAL}
+      type={candidate ? TagV2Type.SUBTLE : TagV2Type.NO_FILL}
+      subType={TagV2SubType.SQUARICAL}
+      size={TagV2Size.SM}
+    />
   )
 }
 
-/** One ledger's list: a header that says whose words these are, then the rows. */
+/**
+ * One ledger's list: its name and count, then the rows.
+ *
+ * The header and the list are siblings under a height-capped CardV2, which is what makes
+ * Blend scroll the body and leave the header where it is (`CardV2.tsx:143` turns scrolling on
+ * whenever `maxHeight` is set; `CardV2.Body` is the part that scrolls).
+ *
+ * `scrollKey` is the other side's pick. When it changes, the likely pairs have just moved to
+ * the top of this list, so the list goes back to the top to show them.
+ */
 function Pane({
   title,
   Icon,
   count,
-  empty,
+  scrollKey,
   children,
 }: {
   title: string
   Icon: LucideIcon
   count: number
-  empty: string
+  scrollKey?: string
   children: ReactNode
 }) {
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // CardV2.Body takes no ref, so the scroller is found from inside it.
+    listRef.current?.closest('[data-element="card-body"]')?.scrollTo({ top: 0 })
+  }, [scrollKey])
+
   return (
-    <section
+    <CardV2
+      variant={CardV2Variant.OUTLINED}
+      padding={CardV2Padding.NONE}
+      maxHeight={PANE_MAX_HEIGHT}
       aria-label={title}
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl"
-      style={{ background: colors.gray[0], border: `1px solid ${colors.gray[200]}` }}
     >
-      <header
-        className="flex items-center gap-3 px-4 py-3"
-        style={{ borderBottom: `1px solid ${colors.gray[200]}`, background: colors.gray[25] }}
+      {/* CardV2 spaces its sections apart by `layout.gap` (cardV2.light.tokens.ts:57). Here
+          the header and the list are one surface split by a rule, so the header gives that
+          gap back rather than leaving a white band between the rule and the first row. */}
+      <div
+        className="shrink-0 px-4 py-3"
+        style={{
+          borderBottom: `1px solid ${colors.gray[150]}`,
+          marginBottom: `calc(-1 * ${FOUNDATION_THEME.unit[10]})`,
+        }}
       >
-        <Icon size={SLOT_ICON_SIZE} color={colors.primary[600]} aria-hidden />
-        <PrimitiveText
-          {...CELL_TEXT}
-          color={colors.gray[900]}
-          fontWeight={FOUNDATION_THEME.font.weight[600]}
-        >
-          {`${title} · ${count}`}
-        </PrimitiveText>
-      </header>
-      {count === 0 ? (
-        <div className="px-4 py-8 text-center">
-          <PrimitiveText {...CELL_META} color={colors.gray[500]}>
-            {empty}
-          </PrimitiveText>
-        </div>
-      ) : (
+        <CardV2.Header
+          // The header tops-aligns its slots (align-items: flex-start), so a 16px icon rides
+          // up against a title set on a 24px line. A box the title's line height, with the
+          // icon centred in it, puts the two on one line.
+          leadingSlot={
+            <span className="flex items-center" style={{ height: FOUNDATION_THEME.unit[24] }}>
+              <Icon size={SLOT_ICON_SIZE} color={colors.primary[600]} aria-hidden />
+            </span>
+          }
+          title={title}
+          trailingSlot={
+            <TagV2
+              text={String(count)}
+              color={TagV2Color.NEUTRAL}
+              type={TagV2Type.SUBTLE}
+              subType={TagV2SubType.SQUARICAL}
+              size={TagV2Size.XS}
+            />
+          }
+        />
+      </div>
+      <CardV2.Body>
         <div
-          className="flex flex-col divide-y divide-[var(--row-rule)]"
+          ref={listRef}
+          className="flex min-w-0 flex-col divide-y divide-[var(--row-rule)]"
           style={{ '--row-rule': colors.gray[150] } as CSSProperties}
         >
-          {children}
+          {count === 0 ? (
+            <div className="px-4 py-8 text-center">
+              <PrimitiveText {...CELL_META} color={colors.gray[500]}>
+                Nothing to pair
+              </PrimitiveText>
+            </div>
+          ) : (
+            children
+          )}
         </div>
-      )}
-    </section>
+      </CardV2.Body>
+    </CardV2>
   )
 }
 
 /**
  * A row you pick. A toggle button rather than a radio: picking the selected row again lets it
  * go, which a radio cannot do, and `aria-pressed` says exactly that.
+ *
+ * // blend-gap: Blend 0.0.37 has no selectable list row. `CardV2 interactive` is the nearest
+ * thing, but it takes `role="button"` without handling Enter or Space, and a bordered card per
+ * row inside a card reads as a stack of tiles, not a list. `RadioV2` cannot be the mark either:
+ * it is an `<input>`, which cannot sit inside a `<button>`. So the row and its mark are drawn
+ * here, from tokens.
  */
 function Option({
   candidate,
   selected,
-  sameAmountAs,
+  sameAmount,
   onToggle,
 }: {
   candidate: Candidate
   selected: boolean
-  /** The other side's pick, so a row with the same figure can say so. */
-  sameAmountAs?: Candidate
+  /** Whether this row has the other side's pick's merchant and figure. */
+  sameAmount: boolean
   onToggle: () => void
 }) {
   const disabled = candidate.disabledReason !== undefined
-  const sameAmount =
-    !disabled &&
-    sameAmountAs !== undefined &&
-    sameAmountAs.merchantId === candidate.merchantId &&
-    Math.round((sameAmountAs.amount - candidate.amount) * 100) === 0
 
   const style = {
     '--option-hover': colors.gray[50],
@@ -422,11 +465,6 @@ function Option({
           >
             {candidate.id}
           </PrimitiveText>
-          <span aria-hidden>
-            <PrimitiveText {...CELL_TEXT} color={colors.gray[400]}>
-              ·
-            </PrimitiveText>
-          </span>
           {/* The merchant beside the reference, always — even scoped to one merchant — since
               a pair has to be one merchant's and this is where the eye checks it. */}
           <PrimitiveText {...CELL_TEXT} color={colors.gray[500]}>
@@ -451,12 +489,10 @@ function Option({
       >
         <PrimitiveText
           {...CELL_TEXT}
-          color={
-            disabled ? colors.gray[500] : candidate.amount >= 0 ? colors.green[600] : colors.gray[900]
-          }
+          color={disabled ? colors.gray[500] : colors.gray[900]}
           fontWeight={FOUNDATION_THEME.font.weight[600]}
         >
-          {signedMoney(candidate.amount)}
+          {signedMoney(candidate.amount, candidate.currency)}
         </PrimitiveText>
         <PrimitiveText {...CELL_META} color={colors.gray[500]}>
           {formatDate(candidate.date)}
@@ -466,7 +502,7 @@ function Option({
   )
 }
 
-/** The pick mark: an empty ring, or a filled one with a tick. */
+/** The pick mark: an empty ring, or a filled one with a tick. See Option's blend-gap. */
 function SelectDot({ selected, disabled }: { selected: boolean; disabled: boolean }) {
   return (
     <span

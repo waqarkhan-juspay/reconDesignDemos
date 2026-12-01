@@ -193,9 +193,18 @@ html {
 }
 
 /* Ledger V2's: the money columns right, Status centred. Recon and Actions stay left over
-   their left-aligned content. */
+   their left-aligned content.
+
+   One list for all three ledgers, because the wrapper is shared: Amount and Balance After
+   are the reconciled table's, Bank Balance the statement's, and the last three the
+   comparison's. A header names a column of right-aligned figures or it does not — which
+   table it belongs to does not come into it. */
 .ledger-table-v2 th[data-element='table-header'][data-id='Amount'] p,
-.ledger-table-v2 th[data-element='table-header'][data-id='Balance After'] p {
+.ledger-table-v2 th[data-element='table-header'][data-id='Balance After'] p,
+.ledger-table-v2 th[data-element='table-header'][data-id='Bank Balance'] p,
+.ledger-table-v2 th[data-element='table-header'][data-id='Bank Amount'] p,
+.ledger-table-v2 th[data-element='table-header'][data-id='Ledger Amount'] p,
+.ledger-table-v2 th[data-element='table-header'][data-id='Delta'] p {
   text-align: right;
 }
 .ledger-table-v2 th[data-element='table-header'][data-id='Status'] p {

@@ -4,35 +4,38 @@ import {
   ButtonV2SubType,
   ButtonV2Type,
   FOUNDATION_THEME,
+  MenuV2,
+  MenuV2Alignment,
   TagV2,
   TagV2Size,
   TagV2SubType,
   TagV2Type,
   ThemeProvider,
   TooltipV2,
+  addSnackbarV2,
+  SnackbarV2Variant,
   TooltipV2Side,
   TagV2Color,
 } from '@juspay/blend-design-system'
 import {
   Check,
+  Download,
   FileSpreadsheet,
   FileText,
   LockKeyhole,
   LockOpen,
   Plus,
   Undo2,
-  X,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactElement, ReactNode } from 'react'
-import { toast } from 'sonner'
 import { SLOT_ICON } from '../../icons'
 import { PrimitiveText, font } from '../../primitives'
 import { iconGhostButtonTokens, quietStatusTagTokens } from '../../theme'
 import { STATUS_LABEL, type EntryStatus } from './data'
 import { exportCsv, exportXlsx } from './export'
 import type { LedgerRow } from './ledger'
-import { ACTION_ICON_SIZE, LEDGER_TOASTER, STATUS_TAG, tagTextColor } from './table'
+import { ACTION_ICON_SIZE, STATUS_TAG, tagTextColor } from './table'
 import type { LedgerActions } from './use-ledger'
 
 const { colors } = FOUNDATION_THEME
@@ -57,7 +60,9 @@ export function LedgerTitle() {
 }
 
 /**
- * CSV, Excel and New Entry — the exports write `rows`, which is what the table is showing.
+ * Download and New Entry. Download is one button over a `MenuV2` of the two formats, so the
+ * header carries one export control rather than one per format. Both write `rows`, which is
+ * what the table is showing.
  *
  * `showExports` is false on the Bank and comparison ledgers: exportCsv/exportXlsx write the
  * ledger's own twelve columns, which a bank line does not have. New Entry stays whatever is
@@ -75,9 +80,10 @@ export function HeaderActions({
 }) {
   const handleExcel = () => {
     exportXlsx(rows).catch(() =>
-      toast.error('The Excel export did not finish', {
-        toasterId: LEDGER_TOASTER,
+      addSnackbarV2({
+        header: 'The Excel export did not finish',
         description: 'Try again, or export as CSV instead.',
+        variant: SnackbarV2Variant.ERROR,
       }),
     )
   }
@@ -85,24 +91,31 @@ export function HeaderActions({
   return (
     <>
       {showExports && (
-        <>
-          <ButtonV2
-            buttonType={ButtonV2Type.SECONDARY}
-            size={ButtonV2Size.SMALL}
-            text="CSV"
-            aria-label="Export as CSV"
-            leftSlot={{ slot: <FileText size={14} /> }}
-            onClick={() => exportCsv(rows)}
-          />
-          <ButtonV2
-            buttonType={ButtonV2Type.SECONDARY}
-            size={ButtonV2Size.SMALL}
-            text="Excel"
-            aria-label="Export as Excel"
-            leftSlot={{ slot: <FileSpreadsheet size={14} /> }}
-            onClick={handleExcel}
-          />
-        </>
+        <MenuV2
+          alignment={MenuV2Alignment.END}
+          items={[
+            {
+              items: [
+                {
+                  label: { text: 'CSV', leftSlot: <FileText size={14} /> },
+                  onClick: () => exportCsv(rows),
+                },
+                {
+                  label: { text: 'Excel', leftSlot: <FileSpreadsheet size={14} /> },
+                  onClick: handleExcel,
+                },
+              ],
+            },
+          ]}
+          trigger={
+            <ButtonV2
+              buttonType={ButtonV2Type.SECONDARY}
+              size={ButtonV2Size.SMALL}
+              text="Download"
+              leftSlot={{ slot: <Download size={14} /> }}
+            />
+          }
+        />
       )}
       <ButtonV2
         buttonType={ButtonV2Type.PRIMARY}
@@ -154,14 +167,15 @@ export function TagWithNote({ note, children }: { note: string; children: ReactE
 /** The status pill. nowrap: the column hugs its content, and "In Progress" would otherwise
  * break inside its own tag on a narrow screen. */
 /**
- * A state as a tag: the word, a colour only where it is an exception, and no glyph.
+ * A state as a tag: the word and its colour — green for done, amber or red for what needs a
+ * person — and no glyph.
  *
  * The one shape every state column on this page uses — Status, Recon Status, and Match on
  * the two bank ledgers. They are the same question asked of different things, so drawing
  * them three ways was three vocabularies for one idea.
  *
- * NEUTRAL is the quiet state and gets the token override; any other colour is an exception
- * and is left as Blend draws it. Keyed on the colour rather than on which state it is,
+ * NEUTRAL, which none of the three columns uses today, gets the quiet token override; any
+ * other colour is left as Blend draws it. Keyed on the colour rather than on which state it is,
  * because NEUTRAL is exactly the slot quietStatusTagTokens moves — gray[950] to gray[700] —
  * so a non-neutral tag is unaffected by the provider and not worth one.
  */
@@ -171,7 +185,7 @@ export function StateTag({ text, color }: { text: string; color: TagV2Color }) {
       text={text}
       color={color}
       type={TagV2Type.SUBTLE}
-      subType={TagV2SubType.ROUNDED}
+      subType={TagV2SubType.SQUARICAL}
       size={TagV2Size.SM}
     />
   )
@@ -226,8 +240,8 @@ function RowAction({
  * column and the actions only some rows have follow it.
  *
  * None of the glyphs is colour-coded. They inherit the button's own gray[600], as every
- * other icon in the app's chrome does: a red X and a green tick in a quiet column read as
- * status rather than as the controls they are, and the row already says its status twice.
+ * other icon in the app's chrome does: a tinted glyph in a quiet column reads as status
+ * rather than as the control it is, and the row already says its status twice.
  *
  * 4px apart — the buttons are borderless, so each one's 8px of padding already spaces the
  * glyphs; a wider gap split the row's actions into separate islands.
@@ -258,19 +272,16 @@ export function RowActions({ row, actions }: { row: LedgerRow; actions: LedgerAc
             onClick={() => actions.startReversal(row)}
           />
         )}
+        {/* Mark completed, and no Mark failed beside it: failing an entry by hand is not
+            something this build supports. `FAILED` stays in the model — the status still
+            renders, struck through, wherever one arrives — so the control can come back
+            without the type moving. */}
         {row.status === 'IN_PROGRESS' && (
-          <>
-            <RowAction
-              label="Mark completed"
-              icon={<Check size={ACTION_ICON_SIZE} />}
-              onClick={() => actions.setStatus(row.id, 'COMPLETED')}
-            />
-            <RowAction
-              label="Mark failed"
-              icon={<X size={ACTION_ICON_SIZE} />}
-              onClick={() => actions.setStatus(row.id, 'FAILED')}
-            />
-          </>
+          <RowAction
+            label="Mark completed"
+            icon={<Check size={ACTION_ICON_SIZE} />}
+            onClick={() => actions.setStatus(row.id, 'COMPLETED')}
+          />
         )}
       </ThemeProvider>
     </div>

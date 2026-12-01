@@ -17,7 +17,8 @@ import {
 import { Lock } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import type { LedgerEntry } from './data'
-import { formatCurrency } from './ledger'
+import { currencySymbol, formatCurrency } from './ledger'
+import { DEFAULT_CURRENCY } from './data'
 
 const { colors } = FOUNDATION_THEME
 
@@ -61,9 +62,12 @@ export function HoldModal({
   }
 
   const max = shown?.amount ?? 0
+  // The entry's own currency, not the page's: this modal is opened from a row, and that
+  // row is the only thing it talks about.
+  const currency = shown?.currency ?? DEFAULT_CURRENCY
   const amountError =
     form.amount !== null && (form.amount <= 0 || form.amount > max)
-      ? `Enter an amount between $0.01 and ${formatCurrency(max)}.`
+      ? `Enter an amount between ${formatCurrency(0.01, currency)} and ${formatCurrency(max, currency)}.`
       : undefined
   const canSubmit =
     shown !== null && form.amount !== null && !amountError && form.reason.trim() !== ''
@@ -107,7 +111,7 @@ export function HoldModal({
                 type={AlertV2Type.PURPLE}
                 subType={AlertV2SubType.SUBTLE}
                 slot={{ slot: <Lock size={16} /> }}
-                heading={`${formatCurrency(shown.holdAmount)} on hold`}
+                heading={`${formatCurrency(shown.holdAmount, currency)} on hold`}
                 description={shown.holdReason || 'No reason recorded.'}
                 actions={{
                   primaryAction: { text: 'Release Hold', onClick: () => onRelease(shown.id) },
@@ -134,7 +138,7 @@ export function HoldModal({
               {[
                 ['Ref', shown.id],
                 ['Particulars', shown.particulars],
-                ['Max Amount', formatCurrency(shown.amount)],
+                ['Max Amount', formatCurrency(shown.amount, currency)],
               ].map(([key, value]) => (
                 <KeyValuePairV2
                   key={key}
@@ -156,14 +160,13 @@ export function HoldModal({
               required
               placeholder="0.00"
               size={InputSizeV2.MD}
-              unit="$"
+              unit={currencySymbol(currency)}
               unitDirection={NumberInputV2Direction.LEFT}
               min={0}
               max={max}
               step={0.01}
               preventNegative
               value={form.amount}
-              hintText="This amount will be locked and deducted from the Available Balance."
               error={{ show: amountError !== undefined, message: amountError }}
               onChange={(event) =>
                 setForm((previous) => ({

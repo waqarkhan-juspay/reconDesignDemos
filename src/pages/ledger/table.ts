@@ -29,23 +29,15 @@ export const tagTextColor = (color: TagV2Color) => TAGV2_TOKENS.lg.text.color.su
  * A status is a word and, where it matters, a colour — no glyph.
  *
  * The word already says it, and at 12px a tick, a spinner and a cross are three small rings
- * that read as one texture down the column rather than as three meanings. Completed goes
- * further and drops the colour too: it is the status most rows are in, so it is the one that
- * should not be announcing itself. Colour marks the exception, which is the page's rule
- * everywhere else, reaching the status column.
+ * that read as one texture down the column rather than as three meanings. Completed is green,
+ * the same as Reconciled and Matched: every "this one is done" state in the ledger reads as
+ * one colour, and amber and red are left for what still needs a person.
  */
 export const STATUS_TAG: Record<EntryStatus, TagV2Color> = {
-  COMPLETED: TagV2Color.NEUTRAL,
+  COMPLETED: TagV2Color.SUCCESS,
   IN_PROGRESS: TagV2Color.WARNING,
   FAILED: TagV2Color.ERROR,
 }
-
-/**
- * The Ledger page's own toaster (index.tsx). Every toast the page raises names it, so they
- * land there and not in the app's Blend snackbar host — sonner shows a toast only in the
- * toaster whose id it carries.
- */
-export const LEDGER_TOASTER = 'ledger'
 
 /** Let content decide each column's width, as on the Configurator and Alerts tables. */
 export const HUG = { minWidth: '0px', maxWidth: 'none' } as const

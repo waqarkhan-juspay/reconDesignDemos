@@ -210,7 +210,8 @@ function AppShell({ children }: { children?: ReactNode }) {
   const isAiReconActive = pathname === AI_RECON_PATH
   const isFeeActive = pathname === FEE_PATH
   const isLedgerV1Active = pathname === LEDGER_V1_PATH
-  const isLedgerV2Active = pathname === LEDGER_V2_PATH
+  // Manual Reconciliation is under it, and is still the Ledger.
+  const isLedgerV2Active = pathname.startsWith(LEDGER_V2_PATH)
   const activeModulePath = PACB_ROUTES.some(({ path }) => path === pathname) ? pathname : null
   const navigationData = useMemo(
     () =>

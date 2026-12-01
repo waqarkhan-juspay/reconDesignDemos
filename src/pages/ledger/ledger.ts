@@ -1,4 +1,4 @@
-import { OPENING_BALANCE, type LedgerEntry } from './data'
+import { OPENING_BALANCE, type Currency, type LedgerEntry } from './data'
 
 /** The merchant filter's "everything" value. */
 export const ALL = 'ALL'
@@ -22,11 +22,42 @@ export type LedgerSummary = {
   rows: LedgerRow[]
 }
 
-const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-export const formatCurrency = (amount: number) => USD.format(amount)
+/**
+ * Money, in the currency it is held in — never converted.
+ *
+ * `currency` is required rather than defaulted to USD: a default here is a silent $ in
+ * front of a euro figure, which is the one mistake this page cannot afford. Making it
+ * explicit means the compiler names every place that prints money the moment the ledger
+ * stops being single-currency.
+ *
+ * The formatters are cached per currency because Intl.NumberFormat is expensive to build
+ * and the tables call this once per cell.
+ */
+const MONEY = new Map<Currency, Intl.NumberFormat>()
+export const formatCurrency = (amount: number, currency: Currency) => {
+  let format = MONEY.get(currency)
+  if (!format) {
+    format = new Intl.NumberFormat('en-US', { style: 'currency', currency })
+    MONEY.set(currency, format)
+  }
+  return format.format(amount)
+}
 
+/** "$", "€", "£" — for an input's unit slot, where the figure is typed rather than shown. */
+export const currencySymbol = (currency: Currency) =>
+  formatCurrency(0, currency).replace(/[\d.,\s]/g, '')
+
+/**
+ * "6 Oct, 2026". No locale writes it this way, so it is assembled from parts — en-US's parts,
+ * because en-GB drops the comma and spells September "Sept".
+ */
 const DATE = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-export const formatDate = (iso: string) => DATE.format(new Date(iso))
+export const formatDate = (iso: string) => {
+  const part = Object.fromEntries(
+    DATE.formatToParts(new Date(iso)).map(({ type, value }) => [type, value]),
+  )
+  return `${part.day} ${part.month}, ${part.year}`
+}
 
 const byDateAscending = (a: LedgerEntry, b: LedgerEntry) =>
   new Date(a.date).getTime() - new Date(b.date).getTime()
@@ -43,8 +74,15 @@ const byDateAscending = (a: LedgerEntry, b: LedgerEntry) =>
  * The platform view starts from OPENING_BALANCE. A single merchant's starts from 0, so the
  * figures read as that merchant's own net position.
  */
-export function summariseLedger(entries: LedgerEntry[], merchant: string): LedgerSummary {
-  const openingBalance = merchant === ALL ? OPENING_BALANCE : 0
+export function summariseLedger(
+  entries: LedgerEntry[],
+  merchant: string,
+  currency: Currency,
+): LedgerSummary {
+  // One currency at a time — see data.ts's Currency. Everything below sums, and a sum
+  // across currencies is not a number.
+  entries = entries.filter((entry) => entry.currency === currency)
+  const openingBalance = merchant === ALL ? OPENING_BALANCE[currency] : 0
   let ledgerBalance = openingBalance
   let totalHeld = 0
   let pendingDebits = 0

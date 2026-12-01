@@ -42,6 +42,8 @@ export const AI_RECON_PATH = '/ai-recon'
 export const LEDGER_PATH = '/ledger'
 export const LEDGER_V1_PATH = `${LEDGER_PATH}/v1`
 export const LEDGER_V2_PATH = `${LEDGER_PATH}/v2`
+/** Pairing the comparison's exceptions by hand — a page under Ledger v2, not a nav item. */
+export const LEDGER_MANUAL_PATH = `${LEDGER_V2_PATH}/manual-reconciliation`
 /** Fee — the frame is built, the page itself is still to be designed. */
 export const FEE_PATH = '/fee'
 

@@ -9,6 +9,7 @@ import Fee from './pages/fee'
 import Ledger from './pages/ledger'
 import LedgerV1 from './pages/ledger/LedgerV1.tsx'
 import LedgerV2 from './pages/ledger/LedgerV2.tsx'
+import ManualReconciliation from './pages/ledger/ManualReconciliation.tsx'
 import NotFound from './pages/NotFound.tsx'
 import EscrowToOca from './pages/pacb/EscrowToOca.tsx'
 import { PacbPage } from './pages/pacb/kit'
@@ -54,6 +55,9 @@ export const router = createBrowserRouter([
           { index: true, element: <Navigate to={LEDGER_V2_PATH} replace /> },
           { path: 'v1', element: <LedgerV1 /> },
           { path: 'v2', element: <LedgerV2 /> },
+          // Inside the layout so it works on the same ledger: a pair made here is there when
+          // you go back.
+          { path: 'v2/manual-reconciliation', element: <ManualReconciliation /> },
         ],
       },
       // A PACB route with no page of its own yet (LRS Files) falls back to the placeholder.

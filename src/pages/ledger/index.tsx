@@ -1,12 +1,12 @@
 import { Outlet } from 'react-router'
-import { Toaster } from 'sonner'
 import { EntryModal } from './EntryModal'
 import { HoldModal } from './HoldModal'
-import { LEDGER_TOASTER, SPACING } from './table'
-import { useLedger, type LedgerOutletContext } from './use-ledger'
+import { SPACING } from './table'
+import { useLedger, useLedgerScope, type LedgerOutletContext } from './use-ledger'
 
 /**
- * Reconciliation › Ledger — the layout both versions render into (src/router.tsx).
+ * Reconciliation › Ledger — the layout both versions, and Manual Reconciliation, render into
+ * (src/router.tsx).
  *
  * It holds the one ledger (useLedger) and the page's spacing, and hands them to Ledger v1 or
  * Ledger v2 through the Outlet, so moving between the two in the sidebar compares two designs
@@ -15,11 +15,13 @@ import { useLedger, type LedgerOutletContext } from './use-ledger'
  */
 function Ledger() {
   const ledger = useLedger()
+  const scope = useLedgerScope()
 
   const context: LedgerOutletContext = {
     entries: ledger.entries,
     bankLines: ledger.bankLines,
     actions: ledger.actions,
+    scope,
     spacing: SPACING,
   }
 
@@ -36,19 +38,6 @@ function Ledger() {
         onClose={ledger.closeHold}
         onApply={ledger.applyHold}
         onRelease={ledger.releaseHold}
-      />
-      {/*
-        Plain sonner, bottom-right, for this page only. The app's Blend host stays
-        bottom-left because the config detail sheet fills the right-hand column elsewhere;
-        nothing on the Ledger page covers this corner, and the reconcile action it confirms
-        is made on the right of the page too. `id` keeps the two hosts apart — each shows
-        only the toasts addressed to it.
-      */}
-      <Toaster
-        id={LEDGER_TOASTER}
-        position="bottom-right"
-        // Inter, like the page, rather than sonner's system stack.
-        toastOptions={{ style: { fontFamily: 'inherit' } }}
       />
     </>
   )
