@@ -1,18 +1,22 @@
 import {
   AccordionV2Type,
+  type ComponentTokenType,
+  type DirectoryTokenType,
   FOUNDATION_THEME,
   getDirectoryTokens,
+  MenuV2ItemActionType,
+  MenuV2ItemVariant,
   getKeyValuePairV2Tokens,
   getStatCardV2Tokens,
   getTableToken,
-  type ComponentTokenType,
-  type DirectoryTokenType,
   type ResponsiveAccordionV2Tokens,
   type ResponsiveDirectoryTokens,
   type ResponsiveMultiSelectV2Tokens,
+  type ResponsiveSidebarV2Tokens,
   type ResponsiveTableTokens,
   type ResponsiveTabsV2Tokens,
-  type ResponsiveSidebarV2Tokens,
+  TabsV2Size,
+  TabsV2Variant,
 } from '@juspay/blend-design-system'
 import { ICON_SIZE } from './layout/chrome'
 import { ACCORDIONV2_TOKENS } from './tokens/AccordionV2'
@@ -478,6 +482,48 @@ export const iconGhostButtonTokens = ghostButton('sm', {
   active: FOUNDATION_THEME.colors.gray[200],
 })
 
+/** The one slot this override reaches — see quietDisclosureTokens. */
+type QuietButtonToken = { text: { color: { secondary: { inline: ButtonState } } } }
+
+/**
+ * Job Cards' View details / Hide details (src/pages/playground/JobCards.tsx).
+ *
+ * The design draws the disclosure in gray[400] where Blend's secondary INLINE button is
+ * gray[600]. Sampled off the frame's own render rather than read from a layer name: the
+ * label and its chevron both come back #99A0AE (Fee Module node 2436:26863). It is the
+ * colour of the grey lines the control sits among, which is the point — on this card the
+ * disclosure is the quietest thing on it, not a second action competing with Retry.
+ *
+ * `default` only. Hover and press keep Blend's gray[600] so the control still answers a
+ * pointer; the design draws one state and says nothing about the others.
+ *
+ * It reaches every secondary INLINE button inside a card, which is the disclosure and the
+ * copy glyph beside each identifier. The glyph sits against a gray[400] line, so it lands
+ * where it should anyway.
+ */
+export const quietDisclosureTokens: ComponentTokenType = {
+  ...componentTokens,
+  BUTTONV2: perBreakpoint(
+    BUTTONV2_TOKENS as unknown as Record<string, QuietButtonToken>,
+    (token) => ({
+      ...token,
+      text: {
+        ...token.text,
+        color: {
+          ...token.text.color,
+          secondary: {
+            ...token.text.color.secondary,
+            inline: {
+              ...token.text.color.secondary.inline,
+              default: FOUNDATION_THEME.colors.gray[400],
+            },
+          },
+        },
+      },
+    }),
+  ) as unknown as ComponentTokenType['BUTTONV2'],
+}
+
 /**
  * The FAQ panel's horizontal rhythm, in three numbers that have to agree:
  *
@@ -810,6 +856,28 @@ export const fieldTagTokens: ComponentTokenType = {
 }
 
 type TagTextToken = { text: { color: { subtle: { neutral: unknown } } } }
+type TagSubtleBorderToken = { border: { subtle: { neutral: unknown } } }
+type SizedPadding = Record<'sm' | 'md', { secondary: { iconOnly: string } }>
+type ButtonShapes = Record<'default' | 'iconOnly' | 'inline', ButtonState>
+type ButtonSurfaceToken = {
+  /** padding[side][size][type][subType]. */
+  padding: Record<string, SizedPadding>
+  /** text.color[type][subType][state]. */
+  text: { color: Record<string, ButtonShapes> }
+}
+type TabsTrackToken = {
+  width: unknown
+  tabList: {
+    gap: unknown
+    borderRadius: Record<TabsV2Size, Record<TabsV2Variant, unknown>>
+  }
+}
+type MenuItemToken = {
+  group: {
+    /** item.backgroundColor[variant][actionType][state]. */
+    item: { backgroundColor: Record<string, Record<string, Record<string, unknown>>> }
+  }
+}
 
 /**
  * The Ledger's Completed status pill (cells.tsx, StatusTag).
@@ -841,6 +909,184 @@ export const quietStatusTagTokens: ComponentTokenType = {
       },
     }),
   ) as unknown as ComponentTokenType['TAGV2'],
+}
+
+/**
+ * The Process Tracker's own component tokens — the two slots the rebuilt page moves, in one
+ * provider so the page scopes them once (process-tracker/index.tsx).
+ *
+ * The disclosure is `quietDisclosureTokens`' gray[400] (above): "Show details" samples
+ * #99A0AE in the frames where Blend's secondary-inline renders gray[600].
+ *
+ * And a SUBTLE/NEUTRAL tag's border is gray[150] rather than Blend's gray[200]. The design's
+ * `--tag/bordercolor/subtle/neutral` is #ECEFF3, which is exactly gray[150]; Blend reaches
+ * one step darker, and on the In Queue, Waiting and dependency tags — which have no colour
+ * of their own to carry them — that one step is the whole look of the tag.
+ *
+ * Scoped rather than global, for the reason quietStatusTagTokens gives: SUBTLE/NEUTRAL is a
+ * slot other tags use, and a global remap surprises the next component to reach for it.
+ */
+/**
+ * The Process Tracker's two square icon buttons — the overflow menu in each pane's header
+ * (node 2487:44689 at 40x40 and 2485:43062 at 32x32).
+ *
+ * Blend's `iconOnly` padding is 9 at SM and 10 at MD, which renders 34 and 38 against those
+ * two. The gap is the border: a Figma stroke sits inside its frame and costs nothing, while
+ * a CSS border adds a pixel a side. The design's own numbers are 9 round a 14px glyph and 12
+ * round a 16px one — so one less, plus the border, puts the glyph exactly where the frame
+ * puts it and the box exactly where the grid does. Blend already does this for its default
+ * buttons, whose SM padding is 5 against the design's 6; `iconOnly` was left at the Figma
+ * number.
+ *
+ * Scoped, because 8 and 11 are the right answer only for a bordered button at these two
+ * glyph sizes.
+ */
+const ICON_ONLY_PADDING = { sm: '8px', md: '11px' } as const
+
+const squareIconButtons = (token: ButtonSurfaceToken): ButtonSurfaceToken => ({
+  ...token,
+  padding: Object.fromEntries(
+    Object.entries(token.padding).map(([side, bySize]) => [
+      side,
+      {
+        ...bySize,
+        sm: { ...bySize.sm, secondary: { ...bySize.sm.secondary, iconOnly: ICON_ONLY_PADDING.sm } },
+        md: { ...bySize.md, secondary: { ...bySize.md.secondary, iconOnly: ICON_ONLY_PADDING.md } },
+      },
+    ]),
+  ) as ButtonSurfaceToken['padding'],
+})
+
+export const processTrackerTokens: ComponentTokenType = {
+  ...quietDisclosureTokens,
+  BUTTONV2: perBreakpoint(
+    quietDisclosureTokens.BUTTONV2 as unknown as Record<string, ButtonSurfaceToken>,
+    squareIconButtons,
+  ) as unknown as ComponentTokenType['BUTTONV2'],
+  // Two slots on the header's tab set (node 2487:44701).
+  //
+  // `tabList.gap` 8 → 12: the design's two tabs sit 12 apart. The same single,
+  // variant-agnostic slot sectionTabsTokens moves, and the same reason it is scoped — set
+  // globally it would also space out the boxed tabs the Ledger keeps tight.
+  //
+  // `width` '100%' → 'fit-content'. It is the root element's width (StyledTabsV2.tsx:9-11),
+  // so a tab set put beside something else is still as wide as its container, and here that
+  // pushed the page title onto a line of its own. `fitContent` is a prop on the *list*,
+  // which is a different element and leaves the root alone.
+  //
+  // And the track's radius 8 → 12, which is rule 10's radius for a card and a menu. Blend
+  // gives the boxed track a button's 8 at all three sizes; the design draws the pill around
+  // the tabs, and 8 on a 44px track reads as a rectangle with the corners filed off.
+  TABSV2: perBreakpoint(
+    TABSV2_TOKENS as unknown as Record<string, TabsTrackToken>,
+    (token) => ({
+      ...token,
+      width: 'fit-content',
+      tabList: {
+        ...token.tabList,
+        gap: FOUNDATION_THEME.unit[12],
+        borderRadius: {
+          ...token.tabList.borderRadius,
+          [TabsV2Size.MD]: {
+            ...token.tabList.borderRadius[TabsV2Size.MD],
+            [TabsV2Variant.BOXED]: FOUNDATION_THEME.border.radius[12],
+          },
+        },
+      },
+    }),
+  ) as unknown as ResponsiveTabsV2Tokens,
+  TAGV2: perBreakpoint(
+    TAGV2_TOKENS as unknown as Record<string, TagSubtleBorderToken>,
+    (token) => ({
+      ...token,
+      border: {
+        ...token.border,
+        subtle: {
+          ...token.border.subtle,
+          neutral: `${FOUNDATION_THEME.border.width[1]} solid ${FOUNDATION_THEME.colors.gray[150]}`,
+        },
+      },
+    }),
+  ) as unknown as ComponentTokenType['TAGV2'],
+  // The pane's kebab holds one item, and it is a danger action, which Blend fills with
+  // red[50] at rest (menuV2.light.tokens.ts:82). On a menu of one that fill reads as a
+  // button sitting inside a popover rather than as a row you can pick, and the red label is
+  // already carrying the warning on its own.
+  //
+  // So the ramp shifts down a step rather than losing its states: nothing at rest, and the
+  // tint that used to be there becomes the hover. An item that does not answer the pointer
+  // looks disabled, which on the only thing in the menu would be worse than the fill was.
+  //
+  // Scoped to this page because create-report-config's GroupByBar (GroupByBar.tsx:144) puts
+  // a danger item in a menu of several, where the fill is what singles that one row out.
+  MENU_V2: perBreakpoint(
+    MENU_V2_TOKENS as unknown as Record<string, MenuItemToken>,
+    (token) => {
+      const background = token.group.item.backgroundColor
+      const action = background[MenuV2ItemVariant.ACTION]!
+      return {
+        ...token,
+        group: {
+          ...token.group,
+          item: {
+            ...token.group.item,
+            backgroundColor: {
+              ...background,
+              [MenuV2ItemVariant.ACTION]: {
+                ...action,
+                [MenuV2ItemActionType.DANGER]: {
+                  ...action[MenuV2ItemActionType.DANGER],
+                  default: FOUNDATION_THEME.colors.gray[0],
+                  selected: FOUNDATION_THEME.colors.gray[0],
+                  hover: FOUNDATION_THEME.colors.red[50],
+                  active: FOUNDATION_THEME.colors.red[50],
+                  focus: FOUNDATION_THEME.colors.red[50],
+                  focusVisible: FOUNDATION_THEME.colors.red[50],
+                },
+              },
+            },
+          },
+        },
+      }
+    },
+  ) as unknown as ComponentTokenType['MENU_V2'],
+}
+
+/**
+ * The rail's Filter button, and only it (node 2487:44663).
+ *
+ * It looks like the Copy button in the JSON header — both are secondary, small, bordered,
+ * 10px radius — but the design wires their labels to different things: Copy reads the
+ * button's own `buttons/text/color/secondary/default/default` (#2B303B), while Filter's
+ * label and its `filter-lines` glyph are both bound straight to `color/gray/500` (#717784).
+ * One token cannot be two colours, so the quieter of the two is scoped to the toolbar it
+ * appears in. The glyph follows without being told: MaskIcon paints `currentColor`.
+ *
+ * Its shadow differs too — xs where every other button here is sm — but that is not a token:
+ * ButtonV2 never reads the shadow tree Blend publishes for it. See src/pages/process-tracker
+ * /lift.tsx.
+ */
+export const railFilterTokens: ComponentTokenType = {
+  ...processTrackerTokens,
+  BUTTONV2: perBreakpoint(
+    processTrackerTokens.BUTTONV2 as unknown as Record<string, ButtonSurfaceToken>,
+    (token) => ({
+      ...token,
+      text: {
+        ...token.text,
+        color: {
+          ...token.text.color,
+          secondary: {
+            ...token.text.color.secondary,
+            default: {
+              ...token.text.color.secondary.default,
+              default: FOUNDATION_THEME.colors.gray[500],
+            },
+          },
+        },
+      },
+    }),
+  ) as unknown as ComponentTokenType['BUTTONV2'],
 }
 
 type NoFillTagToken = {

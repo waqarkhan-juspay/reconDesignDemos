@@ -28,6 +28,7 @@ import {
   FEE_PATH,
   LEDGER_V1_PATH,
   LEDGER_V2_PATH,
+  PROCESS_TRACKER_PATH,
   buildNavigationData,
   expandableItemLabels,
 } from './navigation'
@@ -209,6 +210,7 @@ function AppShell({ children }: { children?: ReactNode }) {
   const isAlertsActive = pathname === ALERTS_PATH
   const isAiReconActive = pathname === AI_RECON_PATH
   const isFeeActive = pathname === FEE_PATH
+  const isProcessTrackerActive = pathname === PROCESS_TRACKER_PATH
   const isLedgerV1Active = pathname === LEDGER_V1_PATH
   // Manual Reconciliation is under it, and is still the Ledger.
   const isLedgerV2Active = pathname.startsWith(LEDGER_V2_PATH)
@@ -220,6 +222,7 @@ function AppShell({ children }: { children?: ReactNode }) {
         isAlertsActive,
         isAiReconActive,
         isFeeActive,
+        isProcessTrackerActive,
         isLedgerV1Active,
         isLedgerV2Active,
         activeModulePath,
@@ -230,6 +233,7 @@ function AppShell({ children }: { children?: ReactNode }) {
       isAlertsActive,
       isAiReconActive,
       isFeeActive,
+      isProcessTrackerActive,
       isLedgerV1Active,
       isLedgerV2Active,
       activeModulePath,

@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react'
+
 /**
  * Every duration and curve the app animates on, in one place. See rule 14.
  */
@@ -30,3 +32,14 @@ export const PAGE_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)'
 export const FEEDBACK_MS = 200
 export const MICRO_MS = 150
 export const FEEDBACK_EASING = 'cubic-bezier(0.215, 0.61, 0.355, 1)'
+
+/**
+ * What a `.slab-reveal` element needs set on an ancestor — the keyframe itself lives in
+ * src/index.css. Here because rule 14 puts every duration and curve in this file, and the
+ * binding that wires them to the keyframe had been written out at four separate call sites
+ * as string-keyed custom properties, where nothing would catch a renamed variable.
+ */
+export const SLAB_REVEAL_VARS = {
+  '--slab-reveal': `${FEEDBACK_MS}ms`,
+  '--slab-reveal-ease': FEEDBACK_EASING,
+} as CSSProperties
