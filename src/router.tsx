@@ -15,6 +15,7 @@ import EscrowToOca from './pages/pacb/EscrowToOca.tsx'
 import { PacbPage } from './pages/pacb/kit'
 import PacbWorkflowSandbox from './pages/pacb/PacbWorkflowSandbox.tsx'
 import ReconSummary from './pages/pacb/ReconSummary.tsx'
+import ProcessTracker from './pages/process-tracker'
 import { PACB_ROUTES } from './pages/pacb/routes.ts'
 import {
   AI_RECON_PATH,
@@ -23,6 +24,7 @@ import {
   FEE_PATH,
   LEDGER_PATH,
   LEDGER_V2_PATH,
+  PROCESS_TRACKER_PATH,
 } from './layout/navigation.tsx'
 
 /** PACB Recon pages by their nav label (src/pages/pacb/routes.ts). */
@@ -46,6 +48,7 @@ export const router = createBrowserRouter([
       { path: ALERTS_PATH.slice(1), element: <Alerts /> },
       { path: AI_RECON_PATH.slice(1), element: <AiRecon /> },
       { path: FEE_PATH.slice(1), element: <Fee /> },
+      { path: PROCESS_TRACKER_PATH.slice(1), element: <ProcessTracker /> },
       // A layout route: Ledger holds the entries and the dialogs, and the version renders
       // into its Outlet. Moving between v1 and v2 keeps the ledger as it was left.
       {

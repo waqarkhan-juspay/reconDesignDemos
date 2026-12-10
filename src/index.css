@@ -977,6 +977,36 @@ button[aria-label='Close modal'] {
 }
 
 /*
+ * A detail block opening inside a card, where you clicked it — the Process Tracker's job
+ * card revealing its payload (src/pages/process-tracker/cards.tsx).
+ *
+ * Feedback inside a page (rule 14: FEEDBACK_MS, FEEDBACK_EASING, arriving as custom
+ * properties from SLAB_REVEAL_VARS in src/motion.ts) — a result appearing where you
+ * clicked, not an overlay covering your work.
+ *
+ * A keyframe on a freshly mounted element, not a transition between two states set a frame
+ * apart: the payload is revealed by mounting it, so it starts at `from` whenever the frame
+ * lands rather than racing React's commit.
+ */
+@keyframes slab-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.slab-reveal {
+  animation: slab-reveal var(--slab-reveal) var(--slab-reveal-ease) both;
+}
+
+/* Reveal-only — nothing waits on an animationend to unmount, so plain `none` is safe. */
+@media (prefers-reduced-motion: reduce) {
+  .slab-reveal {
+    animation: none;
+  }
+}
+
+/*
  * AI Recon's chat panel (src/pages/ai-recon/ChatPanel.tsx).
  *
  * Durations and curves arrive as custom properties set on the panel from src/motion.ts. A
@@ -1031,4 +1061,37 @@ button[aria-label='Close modal'] {
     animation: none;
     opacity: 0.6;
   }
+}
+
+/*
+ * The Process Tracker's header tabs (src/pages/process-tracker/index.tsx).
+ *
+ * Blend's tab trigger takes its font size from a token and its line-height from the browser,
+ * so 14px text lands on a 21px line box and a tab that the design draws 36 tall renders 37 —
+ * which makes the whole header band a pixel too deep. tabsV2.light.tokens.ts has no
+ * lineHeight slot to move, so the one value is set here instead, on this page's own header.
+ */
+.pt-tabs [role='tab'] {
+  line-height: var(--pt-tab-line);
+}
+
+/*
+ * And the chosen tab's white pill sits on a shadow in the design (node 2487:44701 — two rows
+ * of #EDEFF1 under a #F5F7FA track), where Blend draws it flat. The pill is not the tab: it
+ * is an absolutely positioned span Blend slides between tabs, and tabsV2.light.tokens.ts has
+ * no shadow slot anywhere, so there is no token to move. If Blend ever reorders that span
+ * the rule stops matching and the pill goes flat again — which is the whole cost.
+ */
+.pt-tabs [role='tab'][data-state='active'] > span:first-child {
+  box-shadow: var(--pt-tab-lift);
+}
+
+/*
+ * The Process Tracker's surfaced buttons (src/pages/process-tracker/lift.tsx, which explains
+ * why this is CSS and not a token). `>` and the wrapper together keep it to exactly the
+ * buttons the page asked to lift; the value is the page's own, as everything here is.
+ */
+.pt-lift > button,
+.pt-lift input {
+  box-shadow: var(--pt-lift);
 }

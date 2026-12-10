@@ -21,6 +21,7 @@ import {
   MessageSquareCheck,
   Receipt,
   User,
+  Workflow,
   Wrench,
   Zap,
 } from 'lucide-react'
@@ -46,6 +47,8 @@ export const LEDGER_V2_PATH = `${LEDGER_PATH}/v2`
 export const LEDGER_MANUAL_PATH = `${LEDGER_V2_PATH}/manual-reconciliation`
 /** Fee — the frame is built, the page itself is still to be designed. */
 export const FEE_PATH = '/fee'
+/** Process Tracker — the nav item and its frame; the page itself is still to be designed. */
+export const PROCESS_TRACKER_PATH = '/process-tracker'
 
 /**
  * Ledger v1's sidebar item. Hidden on 2026-10-23, when V2 became the one Ledger; the page
@@ -91,6 +94,7 @@ export type NavigationOptions = {
   isAlertsActive: boolean
   isAiReconActive: boolean
   isFeeActive: boolean
+  isProcessTrackerActive: boolean
   isLedgerV1Active: boolean
   isLedgerV2Active: boolean
   /**
@@ -108,16 +112,17 @@ export type NavigationOptions = {
  * so `href` alone goes nowhere and an `onClick` is required. `href` still earns its place —
  * cmd/ctrl-click bails out before that handler and opens the real URL in a new tab.
  *
- * Only Configurator, Alerts, AI Recon, the two Ledgers and the PACB Recon pages have
- * routes. The rest are the design's labels, drawn so the rail reads as the product's nav
- * rather than the pages that exist — they are deliberately inert rather than pointing at
- * a 404.
+ * Only Configurator, Alerts, AI Recon, Process Tracker, the two Ledgers and the PACB Recon
+ * pages have routes. The rest are the design's labels, drawn so the rail reads as the
+ * product's nav rather than the pages that exist — they are deliberately inert rather than
+ * pointing at a 404.
  */
 export function buildNavigationData({
   isConfiguratorActive,
   isAlertsActive,
   isAiReconActive,
   isFeeActive,
+  isProcessTrackerActive,
   isLedgerV1Active,
   isLedgerV2Active,
   activeModulePath,
@@ -248,6 +253,14 @@ export function buildNavigationData({
           href: FEE_PATH,
           onClick: () => navigate(FEE_PATH),
           isSelected: isFeeActive,
+          showOnMobile: true,
+        },
+        {
+          label: 'Process Tracker',
+          leftSlot: <Workflow size={ICON_SIZE} />,
+          href: PROCESS_TRACKER_PATH,
+          onClick: () => navigate(PROCESS_TRACKER_PATH),
+          isSelected: isProcessTrackerActive,
           showOnMobile: true,
         },
         {
